@@ -1,0 +1,131 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><title>ذِكر</title><style>
+:root{--bg:#f2f7f6;--card:#fff;--ink:#10262b;--main:#14525a;--gold:#b8892e}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1b1e;--card:#16292d;--ink:#e8f1ef;--main:#2c8c96}}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:sans-serif;padding:60px 12px 140px}
+header,nav{position:fixed;left:0;right:0;background:var(--main);color:#fff}
+header{top:0;padding:14px;text-align:center;font-size:20px}
+nav{bottom:0;display:flex}nav button{flex:1;margin:0;border-radius:0;padding:16px 0}
+button,input,select{font:inherit;padding:12px;margin:4px 0;border-radius:10px;border:1px solid var(--main)}
+button{background:var(--main);color:#fff}input,select{width:100%;box-sizing:border-box;background:var(--card);color:var(--ink)}
+.row{display:block;width:100%;text-align:right;background:var(--card);color:var(--ink);border:0;border-bottom:2px solid var(--gold)}
+.quran{font-size:26px;line-height:2.3;text-align:justify;font-family:serif}
+#count{display:block;width:230px;height:230px;border-radius:50%;margin:24px auto;font-size:64px;border:8px solid var(--gold)}
+audio{position:fixed;bottom:58px;left:0;width:100%;display:none}
+</style></head><body><header id="title"></header><main id="m"></main>
+<audio id="a" controls></audio><nav id="nav"></nav><script>
+const $=id=>document.getElementById(id), m=$('m'), a=$('a');
+const azkar=['سبحان الله','الحمد لله','لا إله إلا الله','الله أكبر','لا حول ولا قوة إلا بالله','أستغفر الله وأتوب إليه','سبحان الله وبحمده، سبحان الله العظيم','اللهم صلِّ وسلم على نبينا محمد','اللهم إنك عفو تحب العفو فاعف عني','اللهم أعني على ذكرك وشكرك وحسن عبادتك','يا مقلب القلوب ثبت قلبي على دينك'];
+const Q='https://api.alquran.cloud/v1/surah';
+let view=0;
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+function el(tag,text,click,cls,box=m){const e=document.createElement(tag);e.textContent=text;if(click)e.onclick=click;if(cls)e.className=cls;box.appendChild(e);return e}
+async function get(u){let d=load(u);if(d)return d;const r=await fetch(u);if(!r.ok)throw 0;d=await r.json();save(u,d);return d}
+async function open_(title,fn){const v=++view;$('title').textContent=title;m.textContent='جاري التحميل...';scrollTo(0,0);
+ try{const draw=await fn();if(v!==view)return;m.textContent='';draw()}
+ catch(e){if(v!==view)return;m.textContent='';el('p','تأكد من الإنترنت أو صلاحية الموقع');el('button','حاول تاني',()=>open_(title,fn))}}
+
+const mushaf=()=>open_('المصحف',async()=>{const s=(await get(Q)).data;return()=>{
+ const last=load('last');if(last)el('button','كمل القراءة: '+s[last-1].name,()=>surah(last,s[last-1].name));
+ s.forEach(x=>el('button',x.number+'. '+x.name,()=>surah(x.number,x.name),'row'))}});
+const surah=(n,name,tafsir)=>open_(name,async()=>{
+ const d=(await get(Q+'/'+n+'/'+(tafsir?'ar.muyassar':'quran-uthmani'))).data.ayahs;return()=>{save('last',n);
+ el('button',tafsir?'رجوع للمصحف':'التفسير الميسر',()=>surah(n,name,!tafsir));
+ let size=load('size',26);const box=document.createElement('div');
+ const zoom=x=>{size+=x;box.style.fontSize=size+'px';save('size',size)};
+ el('button','أ+',()=>zoom(2));el('button','أ-',()=>zoom(-2));
+ box.className='quran';m.appendChild(box);zoom(0);
+ d.forEach(y=>el(tafsir?'p':'span',y.text+' ﴿'+y.numberInSurah+'﴾ ',null,'',box))}});
+
+const reciters=()=>open_('التلاوات',async()=>{
+ const r=(await get('https://www.mp3quran.net/api/v3/reciters?language=ar')).reciters;return()=>{
+ const q=el('input','');q.placeholder='ابحث عن قارئ';const box=el('div','');
+ const show=()=>{box.textContent='';r.filter(x=>x.name.includes(q.value)).forEach(x=>x.moshaf.forEach(f=>
+  el('button',x.name+' ('+f.name+')',()=>listen(x.name,f),'row',box)))};q.oninput=show;show()}});
+const listen=(name,f)=>open_(name,async()=>{const s=(await get(Q)).data, ids=f.surah_list.split(',').map(Number);return()=>{
+ const play=i=>{a.style.display='block';a.src=f.server+String(ids[i]).padStart(3,'0')+'.mp3';a.play();
+  a.onended=()=>i+1<ids.length&&play(i+1)};
+ ids.forEach((n,i)=>el('button','▶ '+s[n-1].name,()=>play(i),'row'))}});
+
+const sebha=()=>open_('السبحة',async()=>()=>{
+ const sel=el('select','');azkar.forEach(z=>el('option',z,null,'',sel));
+ const b=el('button','',()=>{save(key(),load(key(),0)+1);navigator.vibrate&&navigator.vibrate(30);show()});b.id='count';
+ const key=()=>'c_'+sel.value, show=()=>b.textContent=load(key(),0);
+ sel.onchange=show;el('button','تصفير العداد',()=>{save(key(),0);show()});show()});
+
+const prayer=()=>open_('الصلاة والقبلة',async()=>{
+ const p=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,no,{timeout:15000}));
+ const {latitude:la,longitude:lo}=p.coords, j=async u=>(await(await fetch(u)).json()).data;
+ const t=(await j(`https://api.aladhan.com/v1/timings?latitude=${la}&longitude=${lo}&method=5`)).timings;
+ const q=(await j(`https://api.aladhan.com/v1/qibla/${la}/${lo}`)).direction;return()=>{
+ [['Fajr','الفجر'],['Sunrise','الشروق'],['Dhuhr','الظهر'],['Asr','العصر'],['Maghrib','المغرب'],['Isha','العشاء']]
+  .forEach(([k,n])=>el('div',n+':  '+t[k],null,'row'));
+ el('p','القبلة: '+Math.round(q)+' درجة من الشمال مع عقارب الساعة')}});
+
+let reg, i=0, next=0;
+navigator.serviceWorker&&navigator.serviceWorker.register('sw.js').then(r=>reg=r);
+function notify(){const z=azkar[i++%azkar.length];
+ if(reg&&window.Notification&&Notification.permission==='granted')reg.showNotification('ذكر ودعاء',{body:z});else alert(z)}
+setInterval(()=>{const min=load('min',0);if(min&&Date.now()>=next){if(next)notify();next=Date.now()+min*60000}},5000);
+const remind=()=>open_('التذكير',async()=>()=>{
+ el('p','اكتب الوقت بين كل ذكر بالدقايق، وسيب الصفحة مفتوحة');
+ const f=el('input','');f.type='number';f.min=1;f.value=load('min',0)||60;const st=el('p',load('min',0)?'شغال':'متوقف');
+ el('button','شغّل',async()=>{const v=Number(f.value);if(!(v>=1))return;
+  if(window.Notification)await Notification.requestPermission();save('min',v);next=Date.now()+v*60000;st.textContent='شغال كل '+v+' دقيقة'});
+ el('button','وقّف',()=>{save('min',0);next=0;st.textContent='متوقف'});el('button','جرّب إشعار',notify)});
+
+
+/* ===== أذكار مقسمة بعدادات ===== */
+const groups={
+'أذكار الصباح':[['اللهم بك أصبحنا، وبك أمسينا، وبك نحيا، وبك نموت، وإليك النشور',1],['رضيت بالله ربا، وبالإسلام دينا، وبمحمد صلى الله عليه وسلم نبيا',3],['بسم الله الذي لا يضر مع اسمه شيء في الأرض ولا في السماء وهو السميع العليم',3],['سبحان الله وبحمده',100]],
+'أذكار المساء':[['اللهم بك أمسينا، وبك أصبحنا، وبك نحيا، وبك نموت، وإليك المصير',1],['أعوذ بكلمات الله التامات من شر ما خلق',3],['بسم الله الذي لا يضر مع اسمه شيء في الأرض ولا في السماء وهو السميع العليم',3],['سبحان الله وبحمده',100]],
+'بعد الصلاة':[['أستغفر الله',3],['اللهم أنت السلام ومنك السلام، تباركت يا ذا الجلال والإكرام',1],['سبحان الله',33],['الحمد لله',33],['الله أكبر',33],['لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير',1]],
+'أذكار النوم':[['باسمك اللهم أموت وأحيا',1],['اللهم قني عذابك يوم تبعث عبادك',3]],
+'سيد الاستغفار':[['اللهم أنت ربي لا إله إلا أنت، خلقتني وأنا عبدك، وأنا على عهدك ووعدك ما استطعت، أعوذ بك من شر ما صنعت، أبوء لك بنعمتك علي، وأبوء بذنبي فاغفر لي، فإنه لا يغفر الذنوب إلا أنت',1]]};
+const zekrList=name=>open_(name,async()=>()=>groups[name].forEach(([t,n])=>{
+ let left=n;el('p',t,null,'quran');const b=el('button','باقي '+n,()=>{if(left){left--;b.textContent=left?'باقي '+left:'تم ✓';navigator.vibrate&&navigator.vibrate(30)}},'row')}));
+/* ===== البحث ===== */
+const search=()=>open_('البحث في القرآن',async()=>()=>{
+ const q=el('input','');q.placeholder='اكتب كلمة بدون تشكيل';
+ const btn=el('button','ابحث',async()=>{const w=q.value.trim();if(!w)return;box.textContent='جاري البحث...';
+  try{const r=await(await fetch('https://api.alquran.cloud/v1/search/'+encodeURIComponent(w)+'/all/quran-simple-clean')).json();
+   box.textContent='';const found=r.data&&r.data.matches||[];el('p','عدد النتائج: '+found.length,null,'',box);
+   found.slice(0,100).forEach(x=>el('button',x.text+' ['+x.surah.name+' '+x.numberInSurah+']',()=>surah(x.surah.number,x.surah.name),'row',box))}
+  catch(e){box.textContent='تعذر البحث، تأكد من الإنترنت'}});
+ const box=el('div','')});
+/* ===== المفضلة ===== */
+const favs=()=>open_('المفضلة',async()=>()=>{const f=load('fav',[]);
+ if(!f.length)el('p','دوس على أي آية وانت بتقرأ عشان تحفظها هنا');
+ f.forEach((x,k)=>{el('p',x,null,'quran');el('button','حذف',()=>{f.splice(k,1);save('fav',f);favs()})})});
+m.addEventListener('click',e=>{const t=e.target;if(t.tagName!=='SPAN'||!t.parentNode.classList.contains('quran'))return;
+ if(!confirm('تضيف الآية للمفضلة؟'))return;const f=load('fav',[]),v=$('title').textContent+': '+t.textContent;
+ if(!f.includes(v))f.push(v);save('fav',f)});
+/* ===== الختمة ===== */
+const khatma=()=>open_('متابعة الختمة',async()=>()=>{const done=load('juz',[]);const st=el('h3','');
+ const count=()=>st.textContent='خلصت '+done.filter(Boolean).length+' من 30 جزء';
+ for(let k=0;k<30;k++){const b=el('button','',()=>{done[k]=!done[k];save('juz',done);draw();count()},'row');
+  const draw=()=>b.textContent=(done[k]?'✅ ':'⬜ ')+'الجزء '+(k+1);draw()}
+ count();el('button','ابدأ ختمة جديدة',()=>{if(confirm('تمسح التقدم؟')){save('juz',[]);khatma()}})});
+/* ===== أسماء الله الحسنى ===== */
+const names=()=>open_('أسماء الله الحسنى',async()=>{const d=(await get('https://api.aladhan.com/v1/asmaAlHusna')).data;
+ return()=>d.forEach(x=>el('div',x.number+'. '+x.name,null,'row quran'))});
+/* ===== الزكاة ===== */
+const zakat=()=>open_('حاسبة زكاة المال',async()=>()=>{
+ const money=el('input','');money.type='number';money.placeholder='المال اللي حال عليه الحول';
+ const gold=el('input','');gold.type='number';gold.placeholder='سعر جرام الذهب عيار 24 النهارده';
+ let out;el('button','احسب',()=>{const x=Number(money.value),g=Number(gold.value);
+  out.textContent=!(x>0&&g>0)?'اكتب الرقمين':x>=85*g?'الزكاة: '+(x*0.025).toFixed(2):'المبلغ أقل من النصاب ('+(85*g).toFixed(2)+')'});
+ out=el('h3','')});
+/* ===== المزيد ===== */
+const more=()=>open_('المزيد',async()=>()=>{
+ el('h3',new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura',{dateStyle:'full'}).format(new Date()));
+ Object.keys(groups).forEach(n=>el('button',n,()=>zekrList(n),'row'));
+ [['البحث في القرآن',search],['المفضلة',favs],['متابعة الختمة',khatma],['أسماء الله الحسنى',names],['حاسبة الزكاة',zakat]]
+  .forEach(([n,fn])=>el('button',n,fn,'row'))});
+
+[['المصحف',mushaf],['التلاوات',reciters],['السبحة',sebha],['الصلاة',prayer],['التذكير',remind],['المزيد',more]]
+ .forEach(([n,fn])=>el('button',n,fn,'',$('nav')));
+mushaf();
+</script></body></html>
